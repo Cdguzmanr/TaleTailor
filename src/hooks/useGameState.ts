@@ -14,9 +14,17 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
     setError(null);
 
     try {
+      // Get current user
+      const { data: { user } } = await supabase.auth.getUser();
+      
+      if (!user) {
+        throw new Error("User not authenticated");
+      }
+
       const { data, error: insertError } = await supabase
         .from('game_sessions')
         .insert({
+          user_id: user.id,
           story_type: storyType,
           current_chapter: 1,
           inventory: [],
@@ -33,6 +41,7 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
       return data;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create session");
+      console.error("[useGameState] Create session error:", err);
       return null;
     } finally {
       setLoading(false);
