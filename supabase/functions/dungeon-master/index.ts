@@ -9,11 +9,11 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const AI_API_TOKEN = Deno.env.get("AI_API_TOKEN_e44288b18b69");
-    if (!AI_API_TOKEN) {
+    const K2_API_KEY = Deno.env.get("K2_THINK_V2_API_KEY");
+    if (!K2_API_KEY) {
       const errorSSE = `event: error\ndata: ${JSON.stringify({
         type: "error",
-        error: { type: "configuration_error", message: "AI service is not configured" }
+        error: { type: "configuration_error", message: "K2 Think V2 is not configured" }
       })}\n\n`;
       return new Response(errorSSE, {
         status: 500,
@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
     const { messages, storyType, currentContext } = await req.json();
 
     // Story-specific system prompts
-    const storyPrompts = {
+    const storyPrompts: Record<string, string> = {
       clockwork_heist: `You are the Dungeon Master for "The Clockwork Heist" - a steampunk investigative mystery. The player is a disgraced detective who must find the stolen 'Heart of the City' before the oxygen fans stop in 24 clock-ticks. Create atmospheric, consequence-driven narratives with mechanical details, steam-punk aesthetics, and time pressure. Each choice should have meaningful consequences.`,
       
       last_sentinel: `You are the Dungeon Master for "The Last Sentinel of Aethelgard" - a fantasy war story. The player is the lone survivor guarding a mountain pass against shadow-constructs while civilians escape. Create heroic, desperate narratives with tactical decisions, sacrifice, and the weight of responsibility. Describe the shadow creatures vividly.`,
@@ -36,47 +36,73 @@ Deno.serve(async (req) => {
 
     const systemPrompt = storyPrompts[storyType] || storyPrompts.clockwork_heist;
     
-    const fullMessages = [
-      {
-        role: "user",
-        content: `${systemPrompt}\n\nCurrent game context: ${JSON.stringify(currentContext)}\n\nGenerate the next story beat based on the player's last action. Format your response as JSON with this structure:
+    const fullPrompt = `${systemPrompt}\n\nCurrent game context: ${JSON.stringify(currentContext)}\n\nGenerate the next story beat based on the player's last action. Format your response as JSON with this structure:
 {
-  "narrative": "The story text describing what happens",
-  "choices": ["Choice 1", "Choice 2", "Choice 3"],
+  "narrative": "The story text describing what happens (2-4 vivid, immersive paragraphs)",
+  "choices": ["Choice 1 (meaningful action)", "Choice 2 (different approach)", "Choice 3 (alternative path)"],
   "atmosphereChange": "lighter|darker|neutral",
-  "inventoryUpdate": [],
+  "inventoryUpdate": ["item1", "item2"],
   "moralShift": 0
 }
 
-Keep narratives vivid and immersive (2-4 paragraphs). Make choices meaningful and distinct.`
+IMPORTANT: 
+- Make choices clear and distinct
+- Each choice should lead to a different outcome
+- Keep the story moving forward with purpose
+- Avoid vague or redundant options
+- Ensure narratives are engaging and descriptive
+
+Return ONLY the JSON, no additional text.`;
+
+    const k2Messages = [
+      {
+        role: "system",
+        content: systemPrompt
+      },
+      ...messages,
+      {
+        role: "user",
+        content: fullPrompt
       }
     ];
 
-    const response = await fetch("https://api.enter.pro/code/api/v1/ai/messages", {
+    console.log(`[K2 Think V2] Generating story for ${storyType}...`);
+
+    const response = await fetch("https://api.k2think.ai/v1/chat/completions", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${AI_API_TOKEN}`,
+        "Authorization": `Bearer ${K2_API_KEY}`,
         "Content-Type": "application/json",
+        "Accept": "application/json"
       },
       body: JSON.stringify({
-        model: "anthropic/claude-sonnet-4.5",
-        messages: [...messages, ...fullMessages],
+        model: "MBZUAI-IFM/K2-Think-v2",
+        messages: k2Messages,
         stream: true,
+        temperature: 0.7,
+        max_tokens: 2000
       }),
     });
 
     if (!response.ok) {
       const text = await response.text();
-      let errorMessage = "AI service error";
+      let errorMessage = "K2 Think V2 service error";
       let errorCode = "api_error";
       
-      const dataMatch = text.match(/data: (.+)/);
-      if (dataMatch) {
-        try {
-          const errorData = JSON.parse(dataMatch[1]);
-          errorMessage = errorData.error?.message || errorMessage;
-          errorCode = errorData.error?.type || errorCode;
-        } catch { /* use defaults */ }
+      try {
+        const errorData = JSON.parse(text);
+        errorMessage = errorData.error?.message || errorMessage;
+        errorCode = errorData.error?.type || errorCode;
+      } catch {
+        // Try to extract from SSE format
+        const dataMatch = text.match(/data: (.+)/);
+        if (dataMatch) {
+          try {
+            const errorData = JSON.parse(dataMatch[1]);
+            errorMessage = errorData.error?.message || errorMessage;
+            errorCode = errorData.error?.type || errorCode;
+          } catch { /* use defaults */ }
+        }
       }
       
       const errorSSE = `event: error\ndata: ${JSON.stringify({
@@ -90,6 +116,7 @@ Keep narratives vivid and immersive (2-4 paragraphs). Make choices meaningful an
       });
     }
 
+    // Stream the response back to the client
     return new Response(response.body, {
       headers: {
         ...corsHeaders,
@@ -98,10 +125,13 @@ Keep narratives vivid and immersive (2-4 paragraphs). Make choices meaningful an
       },
     });
   } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Internal error";
     const errorSSE = `event: error\ndata: ${JSON.stringify({
       type: "error",
-      error: { type: "internal_error", message: error.message }
+      error: { type: "internal_error", message: errorMessage }
     })}\n\n`;
+    
+    console.error("[K2 Think V2 Error]", error);
     
     return new Response(errorSSE, {
       status: 500,
