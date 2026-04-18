@@ -1,13 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Package, Heart, Sparkles, ArrowLeft } from "lucide-react";
+import { Package, Heart, Sparkles, BookOpen, X } from "lucide-react";
 import { InkText } from "./InkText";
 import { LoadingQuill } from "./LoadingQuill";
 import { DragonAerodynamics } from "./DragonAerodynamics";
 import { useDungeonMaster } from "@/hooks/useDungeonMaster";
 import { useStoryArt } from "@/hooks/useStoryArt";
 import { useGameState } from "@/hooks/useGameState";
-import type { StoryType } from "@/types/game";
+import type { StoryType, StoryResponse } from "@/types/game";
 
 interface GameBookProps {
   storyType: StoryType;
@@ -28,19 +28,55 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
   const [choices, setChoices] = useState<string[]>([]);
   const [atmosphere, setAtmosphere] = useState<'lighter' | 'darker' | 'neutral'>('neutral');
   const [isInitializing, setIsInitializing] = useState(true);
+  const [currentScene, setCurrentScene] = useState("");
+  const lastSceneRef = useRef("");
 
   const { narrativeText, isThinking, fetchDungeonMasterResponse } = useDungeonMaster(supabaseUrl, supabaseAnonKey);
   const { imageUrl, isGenerating, generateIllustration } = useStoryArt(supabaseUrl, supabaseAnonKey);
   const { session, createSession, updateSession, saveStoryEvent, getContext } = useGameState(supabaseUrl, supabaseAnonKey);
 
+  // Helper to parse AI response
+  const parseAIResponse = (text: string): StoryResponse | null => {
+    try {
+      // Try to extract JSON from the text
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        return {
+          narrative: parsed.narrative || "",
+          choices: Array.isArray(parsed.choices) ? parsed.choices : ["Continue"],
+          atmosphereChange: parsed.atmosphereChange || 'neutral',
+          inventoryUpdate: parsed.inventoryUpdate || [],
+          moralShift: parsed.moralShift || 0
+        };
+      }
+      // Fallback: treat entire text as narrative
+      return {
+        narrative: text,
+        choices: ["Continue the story", "Look around", "Think about your options"],
+        atmosphereChange: 'neutral'
+      };
+    } catch {
+      return {
+        narrative: text,
+        choices: ["Continue the story", "Look around", "Think about your options"],
+        atmosphereChange: 'neutral'
+      };
+    }
+  };
+
   // Initialize game session
   useEffect(() => {
     const init = async () => {
-      await createSession(storyType);
+      const newSession = await createSession(storyType);
+      if (!newSession) {
+        setIsInitializing(false);
+        return;
+      }
       
       // Generate opening narrative
       const openingText = await fetchDungeonMasterResponse(
-        "Begin the story",
+        "Begin this story with an engaging opening scene. Set the atmosphere and present the protagonist with their first meaningful choice.",
         {
           chapter: 1,
           inventory: [],
@@ -52,20 +88,24 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
       );
       
       if (openingText) {
-        try {
-          const parsed = JSON.parse(openingText);
-          setCurrentNarrative(parsed.narrative || openingText);
-          setChoices(parsed.choices || ["Continue", "Look around", "Investigate"]);
+        const parsed = parseAIResponse(openingText);
+        if (parsed) {
+          setCurrentNarrative(parsed.narrative);
+          setChoices(parsed.choices);
+          setCurrentScene(parsed.narrative.substring(0, 100));
+          lastSceneRef.current = parsed.narrative.substring(0, 100);
           
           // Generate opening illustration
           await generateIllustration({
-            sceneDescription: parsed.narrative?.substring(0, 200) || "Opening scene",
+            sceneDescription: parsed.narrative.substring(0, 200),
             storyTheme: storyType,
             atmosphere: 'neutral'
           });
-        } catch {
-          setCurrentNarrative(openingText);
-          setChoices(["Continue", "Look around", "Investigate"]);
+          
+          // Save opening event
+          if (newSession) {
+            await saveStoryEvent(newSession.id, parsed.narrative, null, imageUrl);
+          }
         }
       }
       
@@ -85,34 +125,56 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
     const response = await fetchDungeonMasterResponse(choice, context, storyType);
     
     if (response) {
-      try {
-        const parsed = JSON.parse(response);
-        setCurrentNarrative(parsed.narrative || response);
-        setChoices(parsed.choices || ["Continue"]);
+      const parsed = parseAIResponse(response);
+      if (parsed) {
+        setCurrentNarrative(parsed.narrative);
+        setChoices(parsed.choices);
         
-        const newAtmosphere = parsed.atmosphereChange || 'neutral';
+        const newAtmosphere = parsed.atmosphereChange;
         setAtmosphere(newAtmosphere);
+        
+        // Determine if scene changed (location/setting change)
+        const newSceneSignature = parsed.narrative.substring(0, 100);
+        const sceneChanged = !lastSceneRef.current || 
+          (parsed.narrative.toLowerCase().includes("you arrive") ||
+           parsed.narrative.toLowerCase().includes("you enter") ||
+           parsed.narrative.toLowerCase().includes("you find yourself") ||
+           parsed.narrative.toLowerCase().includes("you move to") ||
+           parsed.narrative.toLowerCase().includes("you reach") ||
+           parsed.narrative.toLowerCase().includes("the scene changes") ||
+           parsed.narrative.toLowerCase().includes("you travel") ||
+           Math.abs(newSceneSignature.length - lastSceneRef.current.length) > 50);
         
         // Update session
         if (session) {
-          await updateSession({
+          const updates: Partial<typeof session> = {
             moral_alignment: session.moral_alignment + (parsed.moralShift || 0),
-            inventory: parsed.inventoryUpdate ? [...session.inventory, ...parsed.inventoryUpdate] : session.inventory,
             last_story_beat: parsed.narrative
+          };
+          
+          if (parsed.inventoryUpdate && parsed.inventoryUpdate.length > 0) {
+            updates.inventory = [...session.inventory, ...parsed.inventoryUpdate];
+          }
+          
+          await updateSession(updates);
+        }
+        
+        // Only generate new illustration on scene change
+        if (sceneChanged && session) {
+          lastSceneRef.current = newSceneSignature;
+          setCurrentScene(newSceneSignature);
+          
+          await generateIllustration({
+            sceneDescription: parsed.narrative.substring(0, 200),
+            storyTheme: storyType,
+            atmosphere: newAtmosphere
           });
         }
         
-        // Generate new illustration
-        await generateIllustration({
-          sceneDescription: parsed.narrative?.substring(0, 200) || "Scene continues",
-          storyTheme: storyType,
-          atmosphere: newAtmosphere
-        });
-        
         // Save event
-        await saveStoryEvent(parsed.narrative, choice, imageUrl);
-      } catch {
-        setCurrentNarrative(response);
+        if (session) {
+          await saveStoryEvent(session.id, parsed.narrative, choice, sceneChanged ? imageUrl : null);
+        }
       }
     }
   };
@@ -130,6 +192,14 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
 
   return (
     <div className="w-full h-full relative overflow-hidden bg-[hsl(var(--parchment-base))]">
+      {/* Close Book Button */}
+      <button
+        onClick={onExit}
+        className="absolute top-4 right-4 z-50 p-3 bg-[hsl(var(--leather-brown))] hover:bg-[hsl(var(--leather-dark))] text-[hsl(var(--gold-bright))] rounded-full shadow-2xl transition-all hover:scale-110 border-2 border-[hsl(var(--gold-deep))]"
+        title="Close Book"
+      >
+        <X className="w-6 h-6" />
+      </button>
       {/* Darkness overlay for evil choices */}
       <motion.div
         className="absolute inset-0 bg-[hsl(var(--shadow-purple))] pointer-events-none z-10"
@@ -166,26 +236,19 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
         }}
       />
 
-      {/* Book spread container */}
-      <div className="relative z-20 w-full h-full flex flex-col md:flex-row">
+      {/* Book spread container - Responsive */}
+      <div className="relative z-20 w-full h-full flex flex-col lg:flex-row">
         {/* Left page - Illustration & margins */}
-        <div className="w-full md:w-1/2 h-1/2 md:h-full p-4 md:p-8 flex flex-col border-r-2 border-[hsl(var(--border))]">
+        <div className="w-full lg:w-1/2 h-auto lg:h-full p-4 md:p-6 lg:p-8 flex flex-col border-b-2 lg:border-b-0 lg:border-r-2 border-[hsl(var(--border))] overflow-y-auto">
           {/* Header with story title */}
-          <div className="flex items-center justify-between mb-4">
-            <button
-              onClick={onExit}
-              className="p-2 hover:bg-[hsl(var(--muted))] rounded-lg transition-colors"
-            >
-              <ArrowLeft className="w-5 h-5 text-[hsl(var(--ink-sepia))]" />
-            </button>
-            <h2 className="font-decorative text-xl md:text-2xl text-[hsl(var(--ink-black))]">
+          <div className="flex items-center justify-center mb-4">
+            <h2 className="font-decorative text-2xl md:text-3xl lg:text-4xl text-[hsl(var(--ink-black))] text-center">
               {storyTitles[storyType]}
             </h2>
-            <div className="w-9" /> {/* Spacer */}
           </div>
 
           {/* Illustration */}
-          <div className="flex-1 flex items-center justify-center mb-4">
+          <div className="flex-1 flex items-center justify-center mb-4 min-h-[300px] lg:min-h-[400px]">
             <motion.div
               className="relative w-full max-w-md aspect-[3/4] rounded-lg overflow-hidden border-2 border-[hsl(var(--border))] bg-[hsl(var(--parchment-aged))]"
               style={{
@@ -194,12 +257,13 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
               layout
             >
               {isGenerating ? (
-                <div className="absolute inset-0 flex items-center justify-center">
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
                   <motion.div
                     className="w-12 h-12 border-4 border-[hsl(var(--ink-sepia))] border-t-transparent rounded-full"
                     animate={{ rotate: 360 }}
                     transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                   />
+                  <p className="text-[hsl(var(--ink-faded))] font-serif text-sm">Crafting illustration...</p>
                 </div>
               ) : imageUrl ? (
                 <motion.img
@@ -213,36 +277,62 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
                   crossOrigin="anonymous"
                 />
               ) : (
-                <div className="absolute inset-0 flex items-center justify-center text-[hsl(var(--ink-faded))] font-serif italic">
-                  Illustration pending...
+                <div className="absolute inset-0 flex items-center justify-center text-[hsl(var(--ink-faded))] font-serif italic text-center p-4">
+                  Illustration will appear on scene changes...
                 </div>
               )}
             </motion.div>
           </div>
 
-          {/* Margin UI - Stats */}
+          {/* Margin UI - Stats & Inventory */}
           {session && (
-            <div className="font-handwritten text-sm text-[hsl(var(--ink-sepia))] space-y-2">
-              <div className="flex items-center gap-2">
-                <Package className="w-4 h-4" />
-                <span>Items: {session.inventory.length}</span>
+            <div className="bg-[hsl(var(--card))] rounded-lg p-4 border-2 border-[hsl(var(--border))] space-y-3">
+              <div className="flex items-center gap-2 text-[hsl(var(--ink-black))]">
+                <BookOpen className="w-5 h-5 text-[hsl(var(--accent))]" />
+                <span className="font-serif font-semibold">Chapter {session.current_chapter}</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Heart className="w-4 h-4" />
-                <span>Chapter: {session.current_chapter}</span>
+              
+              <div className="flex items-center gap-2 text-[hsl(var(--ink-black))]">
+                <Sparkles className="w-5 h-5 text-[hsl(var(--accent))]" />
+                <span className="font-serif">
+                  Alignment: <span className={`font-semibold ${
+                    session.moral_alignment > 20 ? 'text-blue-600' :
+                    session.moral_alignment < -20 ? 'text-red-600' :
+                    'text-gray-600'
+                  }`}>
+                    {session.moral_alignment > 20 ? "Light" : session.moral_alignment < -20 ? "Dark" : "Neutral"}
+                  </span>
+                </span>
               </div>
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4" />
-                <span>Alignment: {session.moral_alignment > 0 ? "Light" : session.moral_alignment < 0 ? "Dark" : "Neutral"}</span>
+              
+              <div className="border-t border-[hsl(var(--border))] pt-3">
+                <div className="flex items-center gap-2 mb-2 text-[hsl(var(--ink-black))]">
+                  <Package className="w-5 h-5 text-[hsl(var(--accent))]" />
+                  <span className="font-serif font-semibold">Inventory ({session.inventory.length})</span>
+                </div>
+                {session.inventory.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {session.inventory.map((item, i) => (
+                      <span
+                        key={i}
+                        className="px-3 py-1 bg-[hsl(var(--muted))] text-[hsl(var(--ink-sepia))] rounded-full text-sm font-serif border border-[hsl(var(--border))]"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[hsl(var(--ink-faded))] font-serif italic text-sm">No items yet</p>
+                )}
               </div>
             </div>
           )}
         </div>
 
         {/* Right page - Story text & choices */}
-        <div className="w-full md:w-1/2 h-1/2 md:h-full p-4 md:p-8 flex flex-col overflow-y-auto">
+        <div className="w-full lg:w-1/2 h-auto lg:h-full p-4 md:p-6 lg:p-8 flex flex-col overflow-y-auto">
           {/* Story text */}
-          <div className="flex-1 mb-8">
+          <div className="flex-1 mb-6 lg:mb-8">
             {isThinking ? (
               <LoadingQuill />
             ) : (

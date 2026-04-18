@@ -63,18 +63,20 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
     }
   };
 
-  const saveStoryEvent = async (eventText: string, playerChoice: string | null, illustrationUrl: string | null) => {
-    if (!session) return;
-
+  const saveStoryEvent = async (sessionId: string, eventText: string, playerChoice: string | null, illustrationUrl: string | null) => {
     try {
-      await supabase
+      const { error: insertError } = await supabase
         .from('story_events')
         .insert({
-          session_id: session.id,
+          session_id: sessionId,
           event_text: eventText,
           player_choice: playerChoice,
           illustration_url: illustrationUrl
         });
+
+      if (insertError) {
+        console.error("Failed to save story event:", insertError);
+      }
     } catch (err) {
       console.error("Failed to save story event:", err);
     }
