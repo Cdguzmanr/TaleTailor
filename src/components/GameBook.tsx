@@ -280,16 +280,16 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
         {/* Left page - Illustration & margins */}
         <div className="w-full lg:w-1/2 h-auto lg:h-full p-4 md:p-6 lg:p-8 flex flex-col border-b-2 lg:border-b-0 lg:border-r-2 border-[hsl(var(--border))] overflow-y-auto">
           {/* Header with story title */}
-          <div className="flex items-center justify-center mb-4">
+          <div className="flex-shrink-0 flex items-center justify-center mb-4">
             <h2 className="font-decorative text-2xl md:text-3xl lg:text-4xl text-[hsl(var(--ink-black))] text-center">
               {storyTitles[storyType]}
             </h2>
           </div>
 
           {/* Illustration */}
-          <div className="flex-1 flex items-center justify-center mb-4 min-h-[300px] lg:min-h-[400px]">
+          <div className="flex-shrink-0 flex items-center justify-center mb-4">
             <motion.div
-              className="relative w-full max-w-md aspect-[3/4] rounded-lg overflow-hidden border-2 border-[hsl(var(--border))] bg-[hsl(var(--parchment-aged))]"
+              className="relative w-full max-w-md aspect-[3/4] max-h-[50vh] rounded-lg overflow-hidden border-2 border-[hsl(var(--border))] bg-[hsl(var(--parchment-aged))]"
               style={{
                 boxShadow: "inset 0 2px 8px hsl(var(--shadow-book) / 0.2)"
               }}
@@ -325,7 +325,7 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
 
           {/* Margin UI - Stats & Inventory */}
           {session && (
-            <div className="bg-[hsl(var(--card))] rounded-lg p-4 border-2 border-[hsl(var(--border))] space-y-3">
+            <div className="flex-shrink-0 bg-[hsl(var(--card))] rounded-lg p-4 border-2 border-[hsl(var(--border))] space-y-3 mt-auto">
               <div className="flex items-center gap-2 text-[hsl(var(--ink-black))]">
                 <BookOpen className="w-5 h-5 text-[hsl(var(--accent))]" />
                 <span className="font-serif font-semibold">Chapter {session.current_chapter}</span>
