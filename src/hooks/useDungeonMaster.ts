@@ -61,6 +61,7 @@ export function useDungeonMaster(supabaseUrl: string, supabaseAnonKey: string) {
         signal: abortControllerRef.current.signal,
         
         async onopen(response) {
+          console.log("[DungeonMaster] SSE connection opened, status:", response.status);
           const contentType = response.headers.get("content-type");
           
           if (!response.ok) {
@@ -90,36 +91,68 @@ export function useDungeonMaster(supabaseUrl: string, supabaseAnonKey: string) {
         
         onmessage(event) {
           if (!event.data) return;
-          const data = JSON.parse(event.data);
           
-          if (data.type === "error") {
-            const errorMsg = getUserErrorMessage(
-              data.error?.type || "api_error",
-              data.error?.message || "Service error"
-            );
-            setError(errorMsg);
+          // Handle [DONE] signal
+          if (event.data === "[DONE]") {
             setIsThinking(false);
             return;
           }
           
-          switch (data.type) {
-            case "content_block_start": {
-              blocks.set(data.index, { type: data.content_block.type, content: "" });
-              break;
-            }
-            case "content_block_delta": {
-              const block = blocks.get(data.index);
-              if (block?.type === "text") {
-                block.content += data.delta.text || "";
-                fullNarrative = block.content;
-                setNarrativeText(block.content);
-              }
-              break;
-            }
-            case "message_stop": {
+          try {
+            const data = JSON.parse(event.data);
+            
+            // Handle error events
+            if (data.type === "error") {
+              const errorMsg = getUserErrorMessage(
+                data.error?.type || "api_error",
+                data.error?.message || "Service error"
+              );
+              setError(errorMsg);
               setIsThinking(false);
-              break;
+              return;
             }
+            
+            // Handle K2 Think / OpenAI-style streaming format
+            if (data.choices && data.choices[0]) {
+              const choice = data.choices[0];
+              
+              // Get delta content
+              const deltaContent = choice.delta?.content || "";
+              
+              if (deltaContent) {
+                fullNarrative += deltaContent;
+                setNarrativeText(fullNarrative);
+              }
+              
+              // Check for finish reason
+              if (choice.finish_reason) {
+                setIsThinking(false);
+              }
+            }
+            // Handle Anthropic-style format (fallback)
+            else if (data.type) {
+              switch (data.type) {
+                case "content_block_start": {
+                  blocks.set(data.index, { type: data.content_block.type, content: "" });
+                  break;
+                }
+                case "content_block_delta": {
+                  const block = blocks.get(data.index);
+                  if (block?.type === "text") {
+                    block.content += data.delta.text || "";
+                    fullNarrative = block.content;
+                    setNarrativeText(block.content);
+                  }
+                  break;
+                }
+                case "message_stop": {
+                  setIsThinking(false);
+                  break;
+                }
+              }
+            }
+          } catch (parseError) {
+            console.error("[DungeonMaster] Failed to parse SSE message:", event.data, parseError);
           }
         },
         onerror(err) { throw err; },
@@ -128,6 +161,7 @@ export function useDungeonMaster(supabaseUrl: string, supabaseAnonKey: string) {
       return fullNarrative;
     } catch (err: unknown) {
       const error = err as { name?: string; message?: string };
+      console.error("[DungeonMaster] Error:", error);
       if (error.name !== "AbortError") {
         const errorMessage = error.message || "Failed to get story response";
         setError(errorMessage);
