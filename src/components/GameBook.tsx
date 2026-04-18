@@ -39,21 +39,45 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
   // Helper to parse AI response
   const parseAIResponse = (text: string): StoryResponse | null => {
     try {
-      // Try to extract JSON from the text
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
-        return {
-          narrative: parsed.narrative || "",
-          choices: Array.isArray(parsed.choices) ? parsed.choices : ["Continue"],
-          atmosphereChange: parsed.atmosphereChange || 'neutral',
-          inventoryUpdate: parsed.inventoryUpdate || [],
-          moralShift: parsed.moralShift || 0
-        };
+      console.log("[GameBook] Parsing AI response, length:", text.length);
+      
+      // Step 1: Strip out <think>...</think> content from K2 Think V2
+      let cleanedText = text;
+      const thinkTagRegex = /<think>[\s\S]*?<\/think>/g;
+      cleanedText = cleanedText.replace(thinkTagRegex, '');
+      
+      // Step 2: Extract JSON - find the last complete JSON object
+      // This handles cases where there might be text before the JSON
+      const jsonMatches = cleanedText.match(/\{(?:[^{}]|(\{(?:[^{}]|(\{[^{}]*\}))*\}))*\}/g);
+      
+      if (jsonMatches && jsonMatches.length > 0) {
+        // Try parsing from the last match backwards (most likely to be complete)
+        for (let i = jsonMatches.length - 1; i >= 0; i--) {
+          try {
+            const parsed = JSON.parse(jsonMatches[i]);
+            
+            // Validate it has the expected structure
+            if (parsed.narrative && parsed.choices) {
+              console.log("[GameBook] Successfully parsed JSON response");
+              return {
+                narrative: parsed.narrative || "",
+                choices: Array.isArray(parsed.choices) ? parsed.choices : ["Continue"],
+                atmosphereChange: parsed.atmosphereChange || 'neutral',
+                inventoryUpdate: parsed.inventoryUpdate || [],
+                moralShift: parsed.moralShift || 0
+              };
+            }
+          } catch (e) {
+            // Try next match
+            continue;
+          }
+        }
       }
+      
+      console.warn("[GameBook] Could not find valid JSON in response, using fallback");
       // Fallback: treat entire text as narrative
       return {
-        narrative: text,
+        narrative: cleanedText.trim() || "The story continues...",
         choices: ["Continue the story", "Look around", "Think about your options"],
         atmosphereChange: 'neutral'
       };

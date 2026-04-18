@@ -25,8 +25,14 @@ export function useDungeonMaster(supabaseUrl: string, supabaseAnonKey: string) {
   const [isThinking, setIsThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const fullTextRef = useRef("");
   
   const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+  // Helper to clean text by removing <think> tags
+  const cleanThinkTags = (text: string): string => {
+    return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  };
 
   const fetchDungeonMasterResponse = useCallback(async (
     userChoice: string,
@@ -38,6 +44,7 @@ export function useDungeonMaster(supabaseUrl: string, supabaseAnonKey: string) {
     setNarrativeText("");
     setIsThinking(true);
     setError(null);
+    fullTextRef.current = "";
 
     const messages: Message[] = [
       { role: "user", content: userChoice }
@@ -121,7 +128,11 @@ export function useDungeonMaster(supabaseUrl: string, supabaseAnonKey: string) {
               
               if (deltaContent) {
                 fullNarrative += deltaContent;
-                setNarrativeText(fullNarrative);
+                fullTextRef.current = fullNarrative;
+                
+                // Display cleaned version (without <think> tags)
+                const cleanedForDisplay = cleanThinkTags(fullNarrative);
+                setNarrativeText(cleanedForDisplay);
               }
               
               // Check for finish reason
@@ -141,7 +152,11 @@ export function useDungeonMaster(supabaseUrl: string, supabaseAnonKey: string) {
                   if (block?.type === "text") {
                     block.content += data.delta.text || "";
                     fullNarrative = block.content;
-                    setNarrativeText(block.content);
+                    fullTextRef.current = fullNarrative;
+                    
+                    // Display cleaned version
+                    const cleanedForDisplay = cleanThinkTags(fullNarrative);
+                    setNarrativeText(cleanedForDisplay);
                   }
                   break;
                 }
@@ -158,7 +173,8 @@ export function useDungeonMaster(supabaseUrl: string, supabaseAnonKey: string) {
         onerror(err) { throw err; },
       });
 
-      return fullNarrative;
+      // Return the full narrative (with think tags) for parsing
+      return fullTextRef.current || fullNarrative;
     } catch (err: unknown) {
       const error = err as { name?: string; message?: string };
       console.error("[DungeonMaster] Error:", error);
