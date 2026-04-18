@@ -19,6 +19,11 @@ export default {
 			}
 		},
 		extend: {
+			fontFamily: {
+				serif: ['Crimson Text', 'serif'],
+				decorative: ['Cinzel Decorative', 'serif'],
+				handwritten: ['Shadows Into Light', 'cursive'],
+			},
 			colors: {
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
@@ -89,7 +94,17 @@ export default {
 			},
 			animation: {
 				'accordion-down': 'accordion-down 0.2s ease-out',
-				'accordion-up': 'accordion-up 0.2s ease-out'
+				'accordion-up': 'accordion-up 0.2s ease-out',
+				'ink-bleed': 'inkBleed 0.6s ease-out',
+				'page-flip': 'pageFlip 0.8s ease-in-out',
+				'book-unlock': 'bookUnlock 1.2s ease-in-out forwards',
+				'shimmer': 'shimmer 3s linear infinite',
+				'float': 'float 3s ease-in-out infinite',
+				'quill-write': 'quillWrite 2s ease-in-out infinite',
+			},
+			backgroundImage: {
+				'parchment': 'radial-gradient(circle at 20% 50%, hsl(var(--parchment-aged)) 0%, transparent 50%), radial-gradient(circle at 80% 80%, hsl(var(--parchment-dark)) 0%, transparent 50%)',
+				'leather-texture': 'linear-gradient(90deg, hsl(var(--leather-brown)) 0%, hsl(var(--leather-dark)) 100%)',
 			}
 		}
 	},

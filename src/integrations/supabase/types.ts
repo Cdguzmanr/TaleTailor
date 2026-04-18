@@ -3109,7 +3109,79 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      game_sessions: {
+        Row: {
+          created_at: string | null
+          current_chapter: number | null
+          id: string
+          inventory: Json | null
+          last_story_beat: string | null
+          moral_alignment: number | null
+          stats: Json | null
+          story_type: string
+          updated_at: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          current_chapter?: number | null
+          id?: string
+          inventory?: Json | null
+          last_story_beat?: string | null
+          moral_alignment?: number | null
+          stats?: Json | null
+          story_type: string
+          updated_at?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          current_chapter?: number | null
+          id?: string
+          inventory?: Json | null
+          last_story_beat?: string | null
+          moral_alignment?: number | null
+          stats?: Json | null
+          story_type?: string
+          updated_at?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      story_events: {
+        Row: {
+          event_text: string
+          id: string
+          illustration_url: string | null
+          player_choice: string | null
+          session_id: string | null
+          timestamp: string | null
+        }
+        Insert: {
+          event_text: string
+          id?: string
+          illustration_url?: string | null
+          player_choice?: string | null
+          session_id?: string | null
+          timestamp?: string | null
+        }
+        Update: {
+          event_text?: string
+          id?: string
+          illustration_url?: string | null
+          player_choice?: string | null
+          session_id?: string | null
+          timestamp?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_events_session_id_fkey"
+            columns: ["session_id"]
+            referencedRelation: "game_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
