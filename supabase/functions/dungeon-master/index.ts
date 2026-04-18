@@ -10,10 +10,12 @@ Deno.serve(async (req) => {
 
   try {
     const K2_API_KEY = Deno.env.get("K2_THINK_V2_API_KEY");
+    console.log(`[K2] API Key status: ${K2_API_KEY ? `Loaded (length: ${K2_API_KEY.length})` : 'MISSING'}`);
+    
     if (!K2_API_KEY) {
       const errorSSE = `event: error\ndata: ${JSON.stringify({
         type: "error",
-        error: { type: "configuration_error", message: "K2 Think V2 is not configured" }
+        error: { type: "configuration_error", message: "K2 Think V2 API key is not configured" }
       })}\n\n`;
       return new Response(errorSSE, {
         status: 500,
@@ -22,6 +24,7 @@ Deno.serve(async (req) => {
     }
 
     const { messages, storyType, currentContext } = await req.json();
+    console.log(`[K2] Generating story for: ${storyType}`);
 
     // Story-specific system prompts
     const storyPrompts: Record<string, string> = {
@@ -66,7 +69,8 @@ Return ONLY the JSON, no additional text.`;
       }
     ];
 
-    console.log(`[K2 Think V2] Generating story for ${storyType}...`);
+    console.log(`[K2] Calling K2 Think API at: https://api.k2think.ai/v1/chat/completions`);
+    console.log(`[K2] Request model: MBZUAI-IFM/K2-Think-v2`);
 
     const response = await fetch("https://api.k2think.ai/v1/chat/completions", {
       method: "POST",
@@ -84,15 +88,19 @@ Return ONLY the JSON, no additional text.`;
       }),
     });
 
+    console.log(`[K2] Response status: ${response.status} ${response.statusText}`);
+
     if (!response.ok) {
       const text = await response.text();
+      console.error(`[K2] Error response body:`, text);
+      
       let errorMessage = "K2 Think V2 service error";
       let errorCode = "api_error";
       
       try {
         const errorData = JSON.parse(text);
-        errorMessage = errorData.error?.message || errorMessage;
-        errorCode = errorData.error?.type || errorCode;
+        errorMessage = errorData.error?.message || errorData.message || errorMessage;
+        errorCode = errorData.error?.type || errorData.code || errorCode;
       } catch {
         // Try to extract from SSE format
         const dataMatch = text.match(/data: (.+)/);
@@ -105,6 +113,8 @@ Return ONLY the JSON, no additional text.`;
         }
       }
       
+      console.error(`[K2] Error: ${errorCode} - ${errorMessage}`);
+      
       const errorSSE = `event: error\ndata: ${JSON.stringify({
         type: "error",
         error: { type: errorCode, message: errorMessage }
@@ -116,6 +126,8 @@ Return ONLY the JSON, no additional text.`;
       });
     }
 
+    console.log(`[K2] Successfully received response, streaming to client...`);
+
     // Stream the response back to the client
     return new Response(response.body, {
       headers: {
@@ -126,12 +138,12 @@ Return ONLY the JSON, no additional text.`;
     });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : "Internal error";
+    console.error("[K2] Exception:", error);
+    
     const errorSSE = `event: error\ndata: ${JSON.stringify({
       type: "error",
       error: { type: "internal_error", message: errorMessage }
     })}\n\n`;
-    
-    console.error("[K2 Think V2 Error]", error);
     
     return new Response(errorSSE, {
       status: 500,
