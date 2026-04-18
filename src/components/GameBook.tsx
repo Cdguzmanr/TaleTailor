@@ -7,6 +7,7 @@ import { DragonAerodynamics } from "./DragonAerodynamics";
 import { useDungeonMaster } from "@/hooks/useDungeonMaster";
 import { useStoryArt } from "@/hooks/useStoryArt";
 import { useGameState } from "@/hooks/useGameState";
+import { supabase } from "@/integrations/supabase/client";
 import type { StoryType, StoryResponse } from "@/types/game";
 
 interface GameBookProps {
@@ -68,11 +69,25 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit }: Ga
   // Initialize game session
   useEffect(() => {
     const init = async () => {
-      const newSession = await createSession(storyType);
-      if (!newSession) {
+      // Ensure user is authenticated before creating session
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      
+      if (authError || !user) {
+        console.error('[GameBook] User not authenticated:', authError);
         setIsInitializing(false);
         return;
       }
+      
+      console.log('[GameBook] User authenticated:', user.id);
+      
+      const newSession = await createSession(storyType);
+      if (!newSession) {
+        console.error('[GameBook] Failed to create session');
+        setIsInitializing(false);
+        return;
+      }
+      
+      console.log('[GameBook] Session created:', newSession.id);
       
       // Generate opening narrative
       const openingText = await fetchDungeonMasterResponse(

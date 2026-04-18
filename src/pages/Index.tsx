@@ -1,14 +1,43 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { BookCover } from "@/components/BookCover";
 import { StorySelection } from "@/components/StorySelection";
 import { GameBook } from "@/components/GameBook";
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/integrations/supabase/client";
+import { supabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/integrations/supabase/client";
 import type { GamePhase, StoryType } from "@/types/game";
 
 const Index = () => {
   const [phase, setPhase] = useState<GamePhase>('cover');
   const [selectedStory, setSelectedStory] = useState<StoryType | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  // Automatically sign in users anonymously
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        
+        if (!session) {
+          console.log('[Auth] No session found, signing in anonymously...');
+          const { data, error } = await supabase.auth.signInAnonymously();
+          
+          if (error) {
+            console.error('[Auth] Anonymous sign-in failed:', error);
+          } else {
+            console.log('[Auth] Anonymous sign-in successful:', data.user?.id);
+          }
+        } else {
+          console.log('[Auth] Existing session found:', session.user.id);
+        }
+      } catch (error) {
+        console.error('[Auth] Error during authentication:', error);
+      } finally {
+        setAuthReady(true);
+      }
+    };
+
+    initAuth();
+  }, []);
 
   const handleUnlock = () => {
     setPhase('selection');
@@ -23,6 +52,15 @@ const Index = () => {
     setSelectedStory(null);
     setPhase('selection');
   };
+
+  // Show loading until auth is ready
+  if (!authReady) {
+    return (
+      <div className="w-full h-full flex items-center justify-center bg-parchment">
+        <div className="text-ink-primary font-serif text-lg">Preparing your adventure...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full h-full relative">
