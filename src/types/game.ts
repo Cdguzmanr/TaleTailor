@@ -53,6 +53,8 @@ export interface GameSession {
   stats: Record<string, number>;
   moral_alignment: number;
   last_story_beat: string | null;
+  updated_at?: string;
+  created_at?: string;
 }
 
 export interface StoryCard {

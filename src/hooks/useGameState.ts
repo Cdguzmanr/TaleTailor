@@ -47,6 +47,14 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
         ? events[0].page_number 
         : 0;
 
+      // Only return saved game if there are pages
+      if (lastPage === 0) {
+        console.log('[useGameState] Session has no pages, skipping:', session.id);
+        return null;
+      }
+
+      console.log('[useGameState] Found saved game:', storyType, 'Page:', lastPage);
+
       return {
         session,
         lastPage,
@@ -158,7 +166,9 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
     gameStats: Record<string, unknown>
   ) => {
     try {
-      const { error: insertError } = await supabase
+      console.log(`[useGameState] Saving page ${pageNumber} for session ${sessionId}`);
+      
+      const { data, error: insertError } = await supabase
         .from('story_events')
         .insert({
           session_id: sessionId,
@@ -170,15 +180,20 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
           illustration_url: illustrationUrl,
           game_stats: gameStats,
           player_choice: choiceSelected // Keep for backwards compatibility
-        });
+        })
+        .select()
+        .single();
 
       if (insertError) {
         console.error("[useGameState] Failed to save story event:", insertError);
+        return false;
       } else {
-        console.log(`[useGameState] Saved page ${pageNumber} successfully`);
+        console.log(`[useGameState] Successfully saved page ${pageNumber}:`, data);
+        return true;
       }
     } catch (err) {
       console.error("[useGameState] Failed to save story event:", err);
+      return false;
     }
   };
 
@@ -211,14 +226,14 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
         .select('*')
         .eq('session_id', sessionId)
         .eq('page_number', pageNumber)
-        .single();
+        .maybeSingle(); // Use maybeSingle() instead of single() to handle 0 rows
 
       if (fetchError) {
         console.error("[useGameState] Failed to fetch page:", fetchError);
         return null;
       }
 
-      return data as StoryEvent;
+      return data as StoryEvent | null;
     } catch (err) {
       console.error("[useGameState] Failed to fetch page:", err);
       return null;

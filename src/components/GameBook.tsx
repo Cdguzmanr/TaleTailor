@@ -36,8 +36,8 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
 
   // Navigation state
   const [storyHistory, setStoryHistory] = useState<StoryEvent[]>([]);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [currentPage, setCurrentPage] = useState(0); // Start at 0, will be set properly on init
+  const [totalPages, setTotalPages] = useState(0); // Start at 0, actual pages tracked
   const [isViewingHistory, setIsViewingHistory] = useState(false);
 
   const { narrativeText, isThinking, fetchDungeonMasterResponse } = useDungeonMaster(supabaseUrl, supabaseAnonKey);
@@ -195,7 +195,9 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
 
         // Save this page
         if (session) {
-          const nextPage = totalPages + 1;
+          const nextPage = storyHistory.length + 1; // Use history length, not totalPages
+          console.log(`[GameBook] Saving page ${nextPage}`);
+          
           saveStoryEvent(
             session.id,
             nextPage,
@@ -208,13 +210,15 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
               moral_alignment: session.moral_alignment,
               chapter: session.current_chapter
             }
-          ).then(() => {
-            // Reload history
-            getStoryHistory(session.id).then(history => {
+          ).then(async (success) => {
+            if (success) {
+              // Reload history
+              const history = await getStoryHistory(session.id);
+              console.log(`[GameBook] Reloaded history: ${history.length} pages`);
               setStoryHistory(history);
               setTotalPages(history.length);
               setCurrentPage(history.length);
-            });
+            }
           });
         }
       }
@@ -329,8 +333,8 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
         <X className="w-6 h-6" />
       </button>
 
-      {/* Page Navigation */}
-      {totalPages > 1 && (
+      {/* Page Navigation - Only show if we have multiple pages */}
+      {totalPages > 1 && currentPage > 0 && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-[hsl(var(--card))] px-4 py-2 rounded-full border-2 border-[hsl(var(--border))] shadow-lg">
           <button
             onClick={handlePreviousPage}
