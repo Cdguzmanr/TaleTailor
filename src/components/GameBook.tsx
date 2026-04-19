@@ -141,6 +141,7 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
             // Set illustration if available
             if (lastEvent.illustration_url) {
               setCurrentScene(lastEvent.illustration_url);
+              setImageUrl(lastEvent.illustration_url); // Also set imageUrl for display
             }
           }
         }
@@ -324,41 +325,6 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
 
   return (
     <div className="w-full h-full relative overflow-hidden bg-[hsl(var(--parchment-base))]">
-      {/* Close Book Button */}
-      <button
-        onClick={onExit}
-        className="absolute top-4 right-4 z-50 p-3 bg-[hsl(var(--leather-brown))] hover:bg-[hsl(var(--leather-dark))] text-[hsl(var(--gold-bright))] rounded-full shadow-2xl transition-all hover:scale-110 border-2 border-[hsl(var(--gold-deep))]"
-        title="Close Book"
-      >
-        <X className="w-6 h-6" />
-      </button>
-
-      {/* Page Navigation - Only show if we have multiple pages */}
-      {totalPages > 1 && currentPage > 0 && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-[hsl(var(--card))] px-4 py-2 rounded-full border-2 border-[hsl(var(--border))] shadow-lg">
-          <button
-            onClick={handlePreviousPage}
-            disabled={currentPage === 1}
-            className="p-2 rounded-full hover:bg-[hsl(var(--accent))] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Previous Page"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          
-          <span className="font-serif text-sm whitespace-nowrap">
-            Page {currentPage} of {totalPages}
-          </span>
-          
-          <button
-            onClick={handleNextPage}
-            disabled={currentPage === totalPages}
-            className="p-2 rounded-full hover:bg-[hsl(var(--accent))] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Next Page"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
-      )}
 
       {/* Darkness overlay */}
       <motion.div
@@ -493,9 +459,50 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
         </div>
 
         {/* Right page - Story & choices */}
-        <div className="w-full lg:w-1/2 h-1/2 lg:h-full p-4 md:p-6 lg:p-8 flex flex-col overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-[hsl(var(--border))] scrollbar-track-transparent">
+        <div className="w-full lg:w-1/2 h-1/2 lg:h-full flex flex-col overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-[hsl(var(--border))] scrollbar-track-transparent">
+          {/* Controls Bar - Fixed at top of right panel */}
+          <div className="flex-shrink-0 sticky top-0 z-30 bg-[hsl(var(--parchment-base))] border-b-2 border-[hsl(var(--border))] px-4 py-3 flex items-center justify-between shadow-sm">
+            {/* Page Navigation */}
+            {totalPages > 1 && currentPage > 0 ? (
+              <div className="flex items-center gap-2 bg-[hsl(var(--card))] px-3 py-1.5 rounded-full border border-[hsl(var(--border))]">
+                <button
+                  onClick={handlePreviousPage}
+                  disabled={currentPage === 1}
+                  className="p-1.5 rounded-full hover:bg-[hsl(var(--muted))] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                  title="Previous Page"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                
+                <span className="font-serif text-xs whitespace-nowrap px-2">
+                  Page {currentPage} of {totalPages}
+                </span>
+                
+                <button
+                  onClick={handleNextPage}
+                  disabled={currentPage === totalPages}
+                  className="p-1.5 rounded-full hover:bg-[hsl(var(--muted))] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                  title="Next Page"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div></div>
+            )}
+
+            {/* Close Book Button */}
+            <button
+              onClick={onExit}
+              className="p-2 bg-[hsl(var(--leather-brown))] hover:bg-[hsl(var(--leather-dark))] text-[hsl(var(--gold-bright))] rounded-full shadow-lg transition-all hover:scale-105 border border-[hsl(var(--gold-deep))]"
+              title="Close Book"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
           {/* Story text */}
-          <div className="flex-1 mb-6 lg:mb-8">
+          <div className="flex-1 mb-6 lg:mb-8 px-4 md:px-6 lg:px-8 pt-4">
             {isThinking ? (
               <LoadingQuill />
             ) : (
@@ -505,7 +512,7 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
 
           {/* Choices */}
           {!isThinking && choices.length > 0 && (
-            <div className="space-y-3">
+            <div className="space-y-3 px-4 md:px-6 lg:px-8 pb-4">
               <div className="h-px bg-[hsl(var(--border))] mb-4" />
               <p className="font-handwritten text-sm text-[hsl(var(--ink-faded))] mb-3">
                 {isViewingHistory ? "You chose:" : "What do you do?"}
@@ -521,10 +528,10 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
                     disabled={isDisabled}
                     className={`w-full p-3 md:p-4 rounded-lg text-left font-serif text-sm md:text-base border-2 transition-all ${
                       isSelected
-                        ? 'bg-[hsl(var(--accent))] border-[hsl(var(--accent-foreground))] text-[hsl(var(--accent-foreground))]'
+                        ? 'bg-[hsl(var(--muted))] border-[hsl(var(--leather-brown))] text-[hsl(var(--leather-brown))] shadow-md'
                         : isDisabled
-                        ? 'bg-[hsl(var(--muted))] border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] opacity-50 cursor-not-allowed'
-                        : 'bg-[hsl(var(--card))] border-[hsl(var(--border))] text-[hsl(var(--card-foreground))] hover:border-[hsl(var(--ink-sepia))] hover:bg-[hsl(var(--accent))]'
+                        ? 'bg-[hsl(var(--parchment-dark))] border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] opacity-50 cursor-not-allowed'
+                        : 'bg-[hsl(var(--card))] border-[hsl(var(--border))] text-[hsl(var(--card-foreground))] hover:border-[hsl(var(--leather-brown))] hover:bg-[hsl(var(--parchment-aged))] hover:shadow-md'
                     }`}
                     whileHover={!isDisabled ? { scale: 1.01, x: 5 } : {}}
                     whileTap={!isDisabled ? { scale: 0.99 } : {}}
