@@ -1,9 +1,13 @@
 import { motion } from "framer-motion";
+import { useState, useEffect } from "react";
 import { StoryCard } from "./StoryCard";
-import type { StoryType } from "@/types/game";
+import { useGameState } from "@/hooks/useGameState";
+import type { StoryType, SavedGame } from "@/types/game";
 
 interface StorySelectionProps {
-  onSelectStory: (story: StoryType) => void;
+  onSelectStory: (story: StoryType, continueGame?: boolean, sessionId?: string) => void;
+  supabaseUrl: string;
+  supabaseAnonKey: string;
 }
 
 const stories = [
@@ -37,7 +41,43 @@ const stories = [
   },
 ];
 
-export function StorySelection({ onSelectStory }: StorySelectionProps) {
+export function StorySelection({ onSelectStory, supabaseUrl, supabaseAnonKey }: StorySelectionProps) {
+  const [savedGames, setSavedGames] = useState<Map<StoryType, SavedGame>>(new Map());
+  const [loading, setLoading] = useState(true);
+  const { getSavedGame } = useGameState(supabaseUrl, supabaseAnonKey);
+
+  // Check for saved games
+  useEffect(() => {
+    const checkSavedGames = async () => {
+      setLoading(true);
+      const saves = new Map<StoryType, SavedGame>();
+
+      for (const story of stories) {
+        const savedGame = await getSavedGame(story.id);
+        if (savedGame) {
+          saves.set(story.id, savedGame);
+        }
+      }
+
+      setSavedGames(saves);
+      setLoading(false);
+    };
+
+    checkSavedGames();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleContinue = (storyId: StoryType) => {
+    const savedGame = savedGames.get(storyId);
+    if (savedGame) {
+      onSelectStory(storyId, true, savedGame.session.id);
+    }
+  };
+
+  const handleNewGame = (storyId: StoryType) => {
+    onSelectStory(storyId, false);
+  };
+
   return (
     <div className="w-full h-full flex items-center justify-center p-4 md:p-8 overflow-auto">
       {/* Parchment pages background */}
@@ -79,23 +119,34 @@ export function StorySelection({ onSelectStory }: StorySelectionProps) {
 
         {/* Story cards grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-          {stories.map((story, index) => (
-            <motion.div
-              key={story.id}
-              initial={{ opacity: 0, y: 20, rotateX: -15 }}
-              animate={{ opacity: 1, y: 0, rotateX: 0 }}
-              transition={{
-                duration: 0.6,
-                delay: index * 0.15,
-                ease: "easeOut",
-              }}
-            >
-              <StoryCard
-                story={story}
-                onSelect={() => onSelectStory(story.id)}
-              />
-            </motion.div>
-          ))}
+          {stories.map((story, index) => {
+            const savedGame = savedGames.get(story.id);
+            
+            return (
+              <motion.div
+                key={story.id}
+                initial={{ opacity: 0, y: 20, rotateX: -15 }}
+                animate={{ opacity: 1, y: 0, rotateX: 0 }}
+                transition={{
+                  duration: 0.6,
+                  delay: index * 0.15,
+                  ease: "easeOut",
+                }}
+              >
+                <StoryCard
+                  story={story}
+                  onSelect={() => handleNewGame(story.id)}
+                  hasSavedGame={!!savedGame}
+                  savedGameInfo={savedGame ? {
+                    lastPage: savedGame.lastPage,
+                    lastUpdate: new Date(savedGame.lastUpdate).toLocaleDateString()
+                  } : undefined}
+                  onContinue={savedGame ? () => handleContinue(story.id) : undefined}
+                  loading={loading}
+                />
+              </motion.div>
+            );
+          })}
         </div>
       </div>
     </div>

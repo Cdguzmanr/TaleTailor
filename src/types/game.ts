@@ -25,6 +25,26 @@ export interface StoryResponse {
   moralShift?: number;
 }
 
+export interface StoryEvent {
+  id: string;
+  session_id: string;
+  event_text: string;
+  player_choice: string | null;
+  illustration_url: string | null;
+  full_response_json: StoryResponse | null;
+  choices_available: string[] | null;
+  choice_selected: string | null;
+  page_number: number | null;
+  game_stats: Record<string, unknown> | null;
+  timestamp: string;
+}
+
+export interface SavedGame {
+  session: GameSession;
+  lastPage: number;
+  lastUpdate: string;
+}
+
 export interface GameSession {
   id: string;
   story_type: StoryType;

@@ -3150,25 +3150,40 @@ export type Database = {
       }
       story_events: {
         Row: {
+          choice_selected: string | null
+          choices_available: string[] | null
           event_text: string
+          full_response_json: Json | null
+          game_stats: Json | null
           id: string
           illustration_url: string | null
+          page_number: number | null
           player_choice: string | null
           session_id: string | null
           timestamp: string | null
         }
         Insert: {
+          choice_selected?: string | null
+          choices_available?: string[] | null
           event_text: string
+          full_response_json?: Json | null
+          game_stats?: Json | null
           id?: string
           illustration_url?: string | null
+          page_number?: number | null
           player_choice?: string | null
           session_id?: string | null
           timestamp?: string | null
         }
         Update: {
+          choice_selected?: string | null
+          choices_available?: string[] | null
           event_text?: string
+          full_response_json?: Json | null
+          game_stats?: Json | null
           id?: string
           illustration_url?: string | null
+          page_number?: number | null
           player_choice?: string | null
           session_id?: string | null
           timestamp?: string | null

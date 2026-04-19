@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@supabase/supabase-js";
-import type { StoryType, GameSession, StoryContext } from "@/types/game";
+import type { StoryType, GameSession, StoryContext, StoryResponse, StoryEvent, SavedGame } from "@/types/game";
 
 export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
   const [session, setSession] = useState<GameSession | null>(null);
@@ -9,6 +9,81 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
 
   const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+  // Check if user has a saved game for this story type
+  const getSavedGame = async (storyType: StoryType): Promise<SavedGame | null> => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return null;
+
+      // Get the most recent session for this story type
+      const { data: sessions, error: sessionError } = await supabase
+        .from('game_sessions')
+        .select('*')
+        .eq('user_id', user.id)
+        .eq('story_type', storyType)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+
+      if (sessionError || !sessions || sessions.length === 0) {
+        return null;
+      }
+
+      const session = sessions[0] as GameSession;
+
+      // Get the last page number
+      const { data: events, error: eventsError } = await supabase
+        .from('story_events')
+        .select('page_number')
+        .eq('session_id', session.id)
+        .order('page_number', { ascending: false })
+        .limit(1);
+
+      if (eventsError) {
+        console.error('[useGameState] Error fetching events:', eventsError);
+        return null;
+      }
+
+      const lastPage = events && events.length > 0 && events[0].page_number 
+        ? events[0].page_number 
+        : 0;
+
+      return {
+        session,
+        lastPage,
+        lastUpdate: session.updated_at || new Date().toISOString()
+      };
+    } catch (err) {
+      console.error('[useGameState] Error checking saved game:', err);
+      return null;
+    }
+  };
+
+  // Load an existing session
+  const loadSession = async (sessionId: string): Promise<boolean> => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const { data, error: fetchError } = await supabase
+        .from('game_sessions')
+        .select('*')
+        .eq('id', sessionId)
+        .single();
+
+      if (fetchError) throw fetchError;
+
+      setSession(data as GameSession);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load session");
+      console.error("[useGameState] Load session error:", err);
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Create a new session
   const createSession = async (storyType: StoryType): Promise<GameSession | null> => {
     setLoading(true);
     setError(null);
@@ -37,8 +112,8 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
 
       if (insertError) throw insertError;
 
-      setSession(data);
-      return data;
+      setSession(data as GameSession);
+      return data as GameSession;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create session");
       console.error("[useGameState] Create session error:", err);
@@ -48,6 +123,7 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
     }
   };
 
+  // Update session
   const updateSession = async (updates: Partial<GameSession>) => {
     if (!session) return;
 
@@ -64,7 +140,7 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
 
       if (updateError) throw updateError;
 
-      setSession(data);
+      setSession(data as GameSession);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update session");
     } finally {
@@ -72,22 +148,80 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
     }
   };
 
-  const saveStoryEvent = async (sessionId: string, eventText: string, playerChoice: string | null, illustrationUrl: string | null) => {
+  // Save a story event with full context
+  const saveStoryEvent = async (
+    sessionId: string,
+    pageNumber: number,
+    fullResponse: StoryResponse,
+    choiceSelected: string | null,
+    illustrationUrl: string | null,
+    gameStats: Record<string, unknown>
+  ) => {
     try {
       const { error: insertError } = await supabase
         .from('story_events')
         .insert({
           session_id: sessionId,
-          event_text: eventText,
-          player_choice: playerChoice,
-          illustration_url: illustrationUrl
+          page_number: pageNumber,
+          event_text: fullResponse.narrative,
+          full_response_json: fullResponse as unknown as Record<string, unknown>,
+          choices_available: fullResponse.choices,
+          choice_selected: choiceSelected,
+          illustration_url: illustrationUrl,
+          game_stats: gameStats,
+          player_choice: choiceSelected // Keep for backwards compatibility
         });
 
       if (insertError) {
-        console.error("Failed to save story event:", insertError);
+        console.error("[useGameState] Failed to save story event:", insertError);
+      } else {
+        console.log(`[useGameState] Saved page ${pageNumber} successfully`);
       }
     } catch (err) {
-      console.error("Failed to save story event:", err);
+      console.error("[useGameState] Failed to save story event:", err);
+    }
+  };
+
+  // Get story history for navigation
+  const getStoryHistory = async (sessionId: string): Promise<StoryEvent[]> => {
+    try {
+      const { data, error: fetchError } = await supabase
+        .from('story_events')
+        .select('*')
+        .eq('session_id', sessionId)
+        .order('page_number', { ascending: true });
+
+      if (fetchError) {
+        console.error("[useGameState] Failed to fetch history:", fetchError);
+        return [];
+      }
+
+      return (data as StoryEvent[]) || [];
+    } catch (err) {
+      console.error("[useGameState] Failed to fetch history:", err);
+      return [];
+    }
+  };
+
+  // Get a specific page
+  const getStoryPage = async (sessionId: string, pageNumber: number): Promise<StoryEvent | null> => {
+    try {
+      const { data, error: fetchError } = await supabase
+        .from('story_events')
+        .select('*')
+        .eq('session_id', sessionId)
+        .eq('page_number', pageNumber)
+        .single();
+
+      if (fetchError) {
+        console.error("[useGameState] Failed to fetch page:", fetchError);
+        return null;
+      }
+
+      return data as StoryEvent;
+    } catch (err) {
+      console.error("[useGameState] Failed to fetch page:", err);
+      return null;
     }
   };
 
@@ -116,8 +250,12 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
     loading,
     error,
     createSession,
+    loadSession,
     updateSession,
     saveStoryEvent,
+    getStoryHistory,
+    getStoryPage,
+    getSavedGame,
     getContext
   };
 }

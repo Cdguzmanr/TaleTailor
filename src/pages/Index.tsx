@@ -10,6 +10,7 @@ const Index = () => {
   const [phase, setPhase] = useState<GamePhase>('cover');
   const [selectedStory, setSelectedStory] = useState<StoryType | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [continueSession, setContinueSession] = useState<string | null>(null);
 
   // Automatically sign in users anonymously
   useEffect(() => {
@@ -43,13 +44,15 @@ const Index = () => {
     setPhase('selection');
   };
 
-  const handleSelectStory = (story: StoryType) => {
+  const handleSelectStory = (story: StoryType, continueGame?: boolean, sessionId?: string) => {
     setSelectedStory(story);
+    setContinueSession(continueGame && sessionId ? sessionId : null);
     setPhase('gameplay');
   };
 
   const handleExitGame = () => {
     setSelectedStory(null);
+    setContinueSession(null);
     setPhase('selection');
   };
 
@@ -101,7 +104,11 @@ const Index = () => {
             className="absolute inset-0"
             style={{ perspective: "1200px" }}
           >
-            <StorySelection onSelectStory={handleSelectStory} />
+            <StorySelection 
+              onSelectStory={handleSelectStory}
+              supabaseUrl={SUPABASE_URL}
+              supabaseAnonKey={SUPABASE_PUBLISHABLE_KEY}
+            />
           </motion.div>
         )}
 
@@ -130,6 +137,7 @@ const Index = () => {
               supabaseUrl={SUPABASE_URL}
               supabaseAnonKey={SUPABASE_PUBLISHABLE_KEY}
               onExit={handleExitGame}
+              continueSessionId={continueSession}
             />
           </motion.div>
         )}
