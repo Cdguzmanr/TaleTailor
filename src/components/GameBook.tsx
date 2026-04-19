@@ -288,9 +288,13 @@ export function GameBook({ storyType, supabaseUrl, supabaseAnonKey, onExit, cont
       setCurrentPage(pageNumber);
       setIsViewingHistory(pageNumber < totalPages);
       
+      // Set both currentScene and imageUrl for display
       if (page.illustration_url) {
         setCurrentScene(page.illustration_url);
+        setImageUrl(page.illustration_url);
       }
+    } else {
+      console.error(`[GameBook] Failed to load page ${pageNumber}`);
     }
   };
 

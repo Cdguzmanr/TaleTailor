@@ -221,6 +221,7 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
   // Get a specific page
   const getStoryPage = async (sessionId: string, pageNumber: number): Promise<StoryEvent | null> => {
     try {
+      console.log(`[useGameState] Fetching page ${pageNumber} for session ${sessionId}`);
       const { data, error: fetchError } = await supabase
         .from('story_events')
         .select('*')
@@ -229,13 +230,26 @@ export function useGameState(supabaseUrl: string, supabaseAnonKey: string) {
         .maybeSingle(); // Use maybeSingle() instead of single() to handle 0 rows
 
       if (fetchError) {
-        console.error("[useGameState] Failed to fetch page:", fetchError);
+        console.error("[useGameState] Failed to fetch page:", {
+          error: fetchError,
+          message: fetchError.message,
+          code: fetchError.code,
+          details: fetchError.details,
+          sessionId,
+          pageNumber
+        });
         return null;
       }
 
+      if (!data) {
+        console.warn(`[useGameState] No data found for page ${pageNumber}`);
+        return null;
+      }
+
+      console.log(`[useGameState] Successfully fetched page ${pageNumber}:`, data);
       return data as StoryEvent | null;
     } catch (err) {
-      console.error("[useGameState] Failed to fetch page:", err);
+      console.error("[useGameState] Failed to fetch page (exception):", err);
       return null;
     }
   };
