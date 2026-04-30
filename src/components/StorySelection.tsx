@@ -50,17 +50,23 @@ export function StorySelection({ onSelectStory, supabaseUrl, supabaseAnonKey }: 
   useEffect(() => {
     const checkSavedGames = async () => {
       setLoading(true);
-      const saves = new Map<StoryType, SavedGame>();
-
-      for (const story of stories) {
-        const savedGame = await getSavedGame(story.id);
-        if (savedGame) {
-          saves.set(story.id, savedGame);
+      // Safety timeout — never leave buttons permanently disabled
+      const timeout = setTimeout(() => setLoading(false), 5000);
+      try {
+        const saves = new Map<StoryType, SavedGame>();
+        for (const story of stories) {
+          const savedGame = await getSavedGame(story.id);
+          if (savedGame) {
+            saves.set(story.id, savedGame);
+          }
         }
+        setSavedGames(saves);
+      } catch (err) {
+        console.error('[StorySelection] Error checking saved games:', err);
+      } finally {
+        clearTimeout(timeout);
+        setLoading(false);
       }
-
-      setSavedGames(saves);
-      setLoading(false);
     };
 
     checkSavedGames();

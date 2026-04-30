@@ -33,7 +33,7 @@ const themeColors = {
   magic: "hsl(270, 60%, 50%)",
 };
 
-export function StoryCard({ story, onSelect, hasSavedGame, savedGameInfo, onContinue, loading }: StoryCardProps) {
+export function StoryCard({ story, onSelect, hasSavedGame, savedGameInfo, onContinue }: StoryCardProps) {
   const Icon = themeIcons[story.theme as keyof typeof themeIcons] || Compass;
   const themeColor = themeColors[story.theme as keyof typeof themeColors] || themeColors.steampunk;
 
@@ -46,7 +46,6 @@ export function StoryCard({ story, onSelect, hasSavedGame, savedGameInfo, onCont
         whileHover={{ scale: 1.02, y: -5 }}
         whileTap={{ scale: 0.98 }}
         style={{ perspective: "1000px" }}
-        disabled={loading}
       >
         <motion.div
           className="relative w-full h-full bg-[hsl(var(--card))] rounded-lg p-6 border-2 border-[hsl(var(--border))] overflow-hidden"
@@ -254,7 +253,6 @@ export function StoryCard({ story, onSelect, hasSavedGame, savedGameInfo, onCont
             }}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
-            disabled={loading}
           >
             <div className="flex items-center justify-center gap-2">
               <BookOpen className="w-4 h-4" />
@@ -271,7 +269,6 @@ export function StoryCard({ story, onSelect, hasSavedGame, savedGameInfo, onCont
             }}
             whileHover={{ scale: 1.02, backgroundColor: `${themeColor}10` }}
             whileTap={{ scale: 0.98 }}
-            disabled={loading}
           >
             <div className="flex items-center justify-center gap-2">
               <Plus className="w-4 h-4" />
